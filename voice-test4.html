@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>独立语音识别测试 test4</title><style>
+*{box-sizing:border-box}body{margin:0;background:#eef2f6;color:#172536;font:17px/1.55 -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:680px;margin:auto;padding:14px}section{background:white;border:1px solid #d8e1eb;border-radius:17px;padding:16px;margin-bottom:12px}h1{font-size:24px;margin:0 0 8px}h2{font-size:20px;margin:0 0 10px}p{margin:8px 0}small{display:block;color:#47586b}button{font:inherit;font-weight:650;border:1px solid #bdc9d6;border-radius:11px;padding:12px;background:#285878;color:white;width:100%;margin:5px 0}button.secondary{background:white;color:#285878}button:disabled{opacity:.45}#status{padding:12px;border-radius:10px;background:#e5edf5;font-weight:650;overflow-wrap:anywhere}#status[data-kind=good]{background:#d9f1e3;color:#205939}#status[data-kind=bad]{background:#f9dfdc;color:#9b2929}#status[data-kind=wait]{background:#fff0d2;color:#775000}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,monospace;max-height:360px;overflow:auto}#heard,#said{overflow-wrap:anywhere}progress{width:100%} .row{display:flex;gap:8px}.row button{flex:1} </style></head><body><main>
+<section><h1>独立语音识别 · test4</h1><p>使用本机 Whisper Tiny 模型识别普通话，不调用浏览器 SpeechRecognition 接口。仍用系统朗读回答；仅为技术实验，不是AI老师。</p><small>首次需要下载模型和运行库（大约数十至一百多MB）；建议使用不受限网络。录音只在当前页面内处理，不上传音频，不保存。首次请亮屏加载。每轮固定录音6秒，处理和回答时暂停分段，但麦克风流保持开启。请避免录入他人的私人谈话。</small></section>
+<section><h2>一、加载模型</h2><button id="load">加载本机识别模型</button><progress id="progress" hidden></progress><small id="model">尚未加载</small></section>
+<section><h2>二、连续对话</h2><div id="status" data-kind="wait" role="status">请先加载模型</div><div class="row"><button id="start" disabled>开始连续对话</button><button id="stop" class="secondary" disabled>停止</button></div><p>每次听到提示后说一句：老师你好、第一题、下一题。不要连续说多句。说「结束测试」或点击停止。</p><small>先完成两轮亮屏对话，再在提示后锁屏，说下一题。等待回答；若没有回答，解锁查看日志。锁屏时系统可能暂停计时、录音事件或计算。</small><p>已完成识别：<b id="count">0</b> 轮</p><p>你：<span id="heard">—</span></p><p>老师：<span id="said">—</span></p></section>
+<section><h2>三、诊断日志</h2><small>日志注明事件实际收到时网页是否隐藏；隐藏不等同于锁屏。解锁后的结果不算锁屏成功。</small><pre id="log"></pre></section></main>
+<script id="worker-source" type="text/plain">
+let recognizer=null;
+self.onmessage=async ({data:m})=>{
+ try{
+ if(m.type==='load'){
+ const {pipeline,env}=await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.7.2/dist/transformers.min.js');
+ env.allowLocalModels=false;env.useBrowserCache=true;env.backends.onnx.wasm.numThreads=1;env.backends.onnx.wasm.proxy=false;
+ recognizer=await pipeline('automatic-speech-recognition','Xenova/whisper-tiny',{device:'wasm',dtype:'q8',progress_callback:p=>self.postMessage({type:'progress',file:p.file,status:p.status,progress:p.progress})});
+ self.postMessage({type:'ready'});
+ }else if(m.type==='asr'){
+ if(!recognizer)throw Error('模型未加载');
+ const begin=Date.now();const result=await recognizer(m.pcm,{language:'chinese',task:'transcribe',max_new_tokens:64,return_timestamps:false});
+ self.postMessage({type:'result',id:m.id,text:result.text||'',ms:Date.now()-begin});
+ }
+ }catch(e){self.postMessage({type:'error',id:m.id,message:String(e?.message||e)});}
+};
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), status=(s,k='wait')=>{$('status').textContent=s;$('status').dataset.kind=k;}, log=s=>{const el=$('log');el.textContent=(`${new Date().toLocaleTimeString('zh-CN',{hour12:false})} [${document.hidden?'隐藏':'前台'}] ${s}\n`+el.textContent).slice(0,14000);};
+let worker=null,workerUrl=null,ready=false,loading=false,loadTimer,active=false,epoch=0,stream=null,rec=null,ctx=null,segTimer,segWatch,asrTimer,replyTimer,count=0,seq=0,waiting=0,utter=null;
+const synth=window.speechSynthesis;
+function buttons(){ $('load').disabled=loading||active||ready;$('start').disabled=!ready||active;$('stop').disabled=!active; }
+function dropWorker(){clearTimeout(loadTimer);clearTimeout(asrTimer);if(worker)worker.terminate();worker=null;if(workerUrl)URL.revokeObjectURL(workerUrl);workerUrl=null;ready=false;loading=false;buttons();}
+function end(reason='已停止',bad=false){epoch++;active=false;waiting=0;clearTimeout(segTimer);clearTimeout(segWatch);clearTimeout(asrTimer);clearTimeout(replyTimer);if(rec&&rec.state!=='inactive'){try{rec.stop();}catch{}}rec=null;stream?.getTracks().forEach(t=>t.stop());stream=null;if(synth)synth.cancel();utter=null;if(ctx){ctx.close().catch(()=>{});ctx=null;}status(reason,bad?'bad':'good');log(reason);buttons();}
+function fail(s,reset=false){end(s,true);if(reset){dropWorker();$('model').textContent='模型已释放；如需重试请重新加载。';}}
+$('load').onclick=()=>{
+ if(loading||active||ready)return;loading=true;buttons();status('正在加载模型，请保持亮屏');$('model').textContent='准备下载…';$('progress').hidden=false;$('progress').removeAttribute('value');log('开始加载本地模型');
+ try{workerUrl=URL.createObjectURL(new Blob([$ ('worker-source').textContent],{type:'text/javascript'}));worker=new Worker(workerUrl,{type:'module'});
+ worker.onmessage=({data:m})=>{
+ if(m.type==='progress'){if(m.status==='progress'&&Number.isFinite(m.progress)){$('progress').max=100;$('progress').value=m.progress;$('model').textContent=`${m.file||'模型文件'}：${Math.round(m.progress)}%`;}else if(m.file){$('model').textContent=`${m.status}：${m.file}`;}}
+ else if(m.type==='ready'){clearTimeout(loadTimer);loading=false;ready=true;$('progress').hidden=true;$('model').textContent='本机模型已就绪';status('模型已就绪，请点击开始','good');log('模型加载成功');buttons();}
+ else if(m.type==='error'){if(loading){$('progress').hidden=true;dropWorker();$('model').textContent='加载失败';status(m.message,'bad');log(m.message);}else if(active&&m.id===waiting)fail('模型识别失败：'+m.message,true);}
+ else if(m.type==='result'&&active&&m.id===waiting){clearTimeout(asrTimer);waiting=0;receive(m);}
+ };
+ worker.onerror=e=>{const msg='模型线程错误：'+(e.message||'无法启动');if(active)fail(msg,true);else{dropWorker();$('progress').hidden=true;$('model').textContent='加载失败';status(msg,'bad');log(msg);}};
+ loadTimer=setTimeout(()=>{if(loading){dropWorker();$('progress').hidden=true;$('model').textContent='加载超时';status('模型加载超时，网络或设备可能不支持','bad');log('加载超时');}},300000);
+ }catch(e){dropWorker();$('progress').hidden=true;status(String(e),'bad');log(String(e));}
+};
+function speak(text,done){if(!active)return;const run=epoch;$('said').textContent=text;status('老师正在回答');log('请求朗读：'+text);try{const u=new SpeechSynthesisUtterance(text);utter=u;u.lang='zh-CN';u.rate=.92;const voices=synth.getVoices();const v=voices.find(x=>x.lang==='zh-CN'&&x.localService)||voices.find(x=>x.lang==='zh-CN');if(v)u.voice=v;u.onstart=()=>{if(run===epoch)log('朗读开始');};u.onend=()=>{if(run!==epoch||!active)return;clearTimeout(replyTimer);utter=null;log('朗读结束');done();};u.onerror=e=>{if(run===epoch&&active)fail('朗读失败：'+e.error);};replyTimer=setTimeout(()=>{if(run===epoch&&active)fail('朗读超时，未收到结束事件');},25000);synth.speak(u);}catch(e){fail('朗读失败：'+e.message);}}
+function segment(){if(!active)return;const run=epoch;let chunks=[],r;try{r=new MediaRecorder(stream);rec=r;}catch(e){fail('分段录音失败：'+e.message);return;}r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};r.onerror=e=>{if(run===epoch)fail('录音错误：'+(e.error?.message||'未知'));};r.onstop=async()=>{clearTimeout(segTimer);clearTimeout(segWatch);if(run!==epoch||!active)return;rec=null;const blob=new Blob(chunks,{type:r.mimeType||chunks[0]?.type||'audio/mp4'});log('收到录音分段：'+blob.size+' 字节');if(!blob.size){fail('录音分段为空');return;}status('本机正在识别语音');try{const a=await ctx.decodeAudioData(await blob.arrayBuffer());if(run!==epoch||!active)return;log('解码成功：'+a.duration.toFixed(2)+' 秒');if(a.duration>20){fail('分段超过20秒，后台计时可能被暂停');return;}const out=new Float32Array(Math.max(1,Math.floor(a.duration*16000)));const channels=Array.from({length:a.numberOfChannels},(_,c)=>a.getChannelData(c));const ratio=a.sampleRate/16000;let sum=0;for(let i=0;i<out.length;i++){let lo=Math.floor(i*ratio),hi=Math.max(lo+1,Math.min(a.length,Math.floor((i+1)*ratio)));let val=0;for(const ch of channels){for(let j=lo;j<hi;j++)val+=ch[j]||0;}out[i]=val/((hi-lo)*channels.length);sum+=out[i]*out[i];}log('音量 RMS '+Math.sqrt(sum/out.length).toFixed(5));if(Math.sqrt(sum/out.length)<.002){speak('没有听清，请再说一次。',segment);return;}waiting=++seq;log('提交本地识别计算');worker.postMessage({type:'asr',id:waiting,pcm:out},[out.buffer]);asrTimer=setTimeout(()=>{if(run===epoch&&active&&waiting)fail('本地识别超时，可能是后台暂停或设备性能不足',true);},60000);}catch(e){if(run===epoch&&active)fail('音频解码失败：'+e.message);}};
+ try{r.start();status('正在聆听（6秒），请说话','good');log('开始6秒录音分段');segTimer=setTimeout(()=>{if(run===epoch&&active&&r.state==='recording'){log('分段计时到，申请结束分段');try{r.stop();}catch(e){fail(e.message);}}},6000);segWatch=setTimeout(()=>{if(run===epoch&&active&&rec===r)fail('未收到录音结束事件');},18000);}catch(e){fail(e.message);}
+}
+function receive(m){const t=m.text.trim();$('heard').textContent=t||'（无文字）';$('count').textContent=String(++count);log('识别完成 '+m.ms+'ms：'+t);const k=t.replace(/[\s，。！？、,.!?]/g,'');let ans;if(/结束测试|結束測試|停止测试|停止測試/.test(k)){speak('测试结束。',()=>end());return;}else if(/老师你好|老師你好|老師您好|老师您好/.test(k))ans='你好，我听到了，请说第一题。';else if(/第一题|第一題|第1题|第1題/.test(k))ans='第一题已收到，请说下一题。';else if(/下一题|下一題/.test(k))ans='下一题已收到，请继续说下一题。';else ans='没有识别到测试指令，请再说一次。';speak(ans,segment);}
+$('start').onclick=async()=>{if(!ready||active)return;if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder||!synth){status('当前浏览器缺少录音或朗读接口','bad');return;}active=true;const run=++epoch;count=0;$('count').textContent='0';$('heard').textContent='—';buttons();try{ctx=new (window.AudioContext||window.webkitAudioContext)();ctx.onstatechange=()=>log('音频上下文：'+(ctx?.state||'已关闭'));ctx.resume().catch(e=>log('音频上下文恢复：'+e.message));if(navigator.audioSession){try{navigator.audioSession.type='play-and-record';log('请求音频会话 play-and-record');}catch(e){log('音频会话设置：'+e.message);}}
+ // First speech is triggered directly by user gesture, as in the previously successful test.
+ speak('语音已开启，请说老师你好。',async()=>{try{status('正在请求麦克风');const s=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});if(run!==epoch||!active){s.getTracks().forEach(t=>t.stop());return;}stream=s;for(const t of s.getAudioTracks()){t.onmute=()=>log('麦克风轨道 mute');t.onunmute=()=>log('麦克风轨道 unmute');t.onended=()=>{if(active&&run===epoch)fail('麦克风轨道结束');};}log('麦克风流已开启');segment();}catch(e){if(run===epoch&&active)fail('麦克风不可用：'+e.message);}});
+ }catch(e){fail(e.message);}};
+$('stop').onclick=()=>{const hadPending=!!waiting;end();if(hadPending){dropWorker();$('model').textContent='已停止计算；下次需重新加载模型（可能使用缓存）。';}};
+document.addEventListener('visibilitychange',()=>log('网页可见状态变化'));window.addEventListener('pagehide',()=>{if(active)end();dropWorker();});buttons();log('测试页已开启');
+</script></body></html>
