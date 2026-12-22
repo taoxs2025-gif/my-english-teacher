@@ -24,3 +24,5 @@ AI 教师引擎、ASR、TTS、发音评估独立可切换；本地、免费云�
 
 ## 最新交接：V0.4 RC1
 此次交付为根目录更新包，包含 index.html、app.js、ipa-data.js、teacher-navigation.js、teacher-actions.js、voice-controller.js、sw.js、测试脚本及维护文档。原 curriculum.js、state.js、manifest、图标和 speech.html 不需替换。保持所有原文件与独立测试页；不要删除或清空仓库。一次提交到 main 根目录，等待 Pages 部署，再打开原主页检查 V0.4 RC1。回滚通过 GitHub 回退本次提交；不会自动撤销学习记录，保留用户备份。未提交，线上仍为 V0.3。
+
+RC2 交接：参见 AI-DEPLOYMENT.md；两种候选云端模型后端及客户端已编写，真实网络推理尚未测试。上传升级文件前请核实版本，部署 Worker 后再接入；不得自动充值。见 TEST-REPORT.md 的实机遗留问题。

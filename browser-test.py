@@ -20,4 +20,4 @@ with sync_playwright() as p:
  assert voice('打开音标总论')['ok'];assert page.locator('.ipa-grid button').count()==41;print('PASS full IPA overview')
  r=voice('元音是什么意思');assert not r['ok'] and r['needsTeacher'];print('PASS open question honestly unavailable')
  page2=b.new_page();page2.set_content(content(page.evaluate("JSON.parse(localStorage.getItem('english-teacher-learning-v1'))")));assert '2 / 54' in page2.locator('#summary').inner_text();print('PASS serialized state reopening (simulated storage)')
- assert not errors,errors;print('PASS no browser JS exceptions');b.close()
+ assert voice('因学习原因')['text'].startswith('你是想');assert voice('是的')['ok'];assert page.locator('.ipa-grid button').count()==17;print('PASS homophone confirmation in browser');assert not errors,errors;print('PASS no browser JS exceptions');b.close()

@@ -24,3 +24,5 @@
 
 ## V0.4 RC1 代码连接
 index.html → curriculum.js + ipa-data.js + state.js → teacher-navigation.js + teacher-actions.js → app.js → voice-controller.js。模块/课程均通过统一操作层进入；IPA新增 stable ID `ipa-*`，旧ID保持不变。语音控制沿用已通过独立试验的前台浏览器识别、系统朗读与 wake lock/遮罩；正式集成需重新验收。智能教师适配器未实现，仅显示未连接状态。
+
+RC2：ai-teacher.js 为可替换客户端，通过 HTTPS 访问独立 teacher-worker.mjs（Cloudflare Workers AI）；服务端绑定 AI，Secret ACCESS_CODE，限定两种模型。当前仅开放问题交给AI，规则导航仍走统一操作层；AI回答无权直接修改档案。未部署时默认本地教材模式。配置只存在内存，不将密钥写入仓库或存储。
