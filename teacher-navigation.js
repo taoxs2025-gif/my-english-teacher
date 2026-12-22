@@ -28,11 +28,11 @@
   function route(text,options={}){
     const t=normalize(text); if(!t)return {type:'unrecognized'};
     // A homophone is ambiguous: do not silently navigate on a guessed transcript.
-    if(/^(?:嗯|啊|因|那|老师|我|想|我们|再|先|要|请)*(?:学(?:习)?|复习|练习)(?:一下|一下子)?原因(?:音标)?(?:吧|呢|啊)?$/.test(t))return {type:'confirm-vowels'};
+    if(/^(?:嗯|啊|因|那|老师|我说|我|想|我们|再|先|要|请|能不能|可以|能)*(?:学(?:习)?|复习|练习)(?:一下子?|那个|这个)*(?:音标的?)?原因(?:音标)?(?:吧|呢|啊|吗)?$/.test(t))return {type:'confirm-vowels'};
     // Preserve direct questions for a teacher rather than changing lesson on keyword alone.
     if(/(?:今天|这次|本次)?(?:先)?(?:学到这里|到这里为止|结束学习|结束教学|停止学习|停止教学|结束测试)|^(?:停止|结束|停)$/.test(t))return {type:'end'};
     if(/^(?:请|老师)?(?:先)?(?:暂停|等一下|等会儿|停一下)(?:吧|子)?$/.test(t))return {type:'pause'};
-    if(/^(?:请|老师)?(?:继续|恢复学习|接着学|继续上次学习|继续上次课程)(?:吧)?$/.test(t))return {type:'resume'};
+    if(/^(?:嗯|啊|请|老师|我们|我想|那|就)*(?:继续|恢复学习|接着学|继续上次的?(?:学习|课程)|接着上次的?课程|继续刚才的?课程)(?:吧|啊|呢|吗)?$/.test(t))return {type:'resume'};
     if(options.mode==='passive')return {type:'deferred',reason:'听课模式仅执行暂停、继续及结束；其他教学操作请停车后处理。'};
     if(/(?:为什么|怎么区别|有什么区别|是什么意思|怎么发音|是什么|是不是|对不对|是否|如何|什么叫|怎么用|怎么读)/.test(t))return {type:'question',text:String(text)};
     if(/下一课|下一个知识点/.test(t))return {type:'next'};
