@@ -27,5 +27,36 @@ $('again').onclick=renderOptions;$('resume').onclick=()=>manual({type:'resume'})
 $('addnote').onclick=()=>{let t=$('note').value.trim();if(!t)return;state.notes.push({text:t,at:Date.now()});save();$('note').value='';refresh()};
 $('export').onclick=()=>{let blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='english-learning-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
 $('import').onclick=()=>$('file').click();$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let next=S.validate(JSON.parse(await f.text()));if(confirm('恢复备份将替换当前学习档案，继续吗？')){state=next;blocked=false;current=null;group=null;locationNow=null;$('lesson').hidden=true;$('lessons').replaceChildren();save();refresh();$('notice').textContent='备份已恢复。'}}catch(err){$('notice').textContent='恢复失败：'+err.message}finally{e.target.value=''}};
-$('aiConnect').onclick=()=>{try{ai.configure($('aiUrl').value.trim(),$('aiCode').value,$('aiModel').value);$('aiCode').value='';}catch(e){$('aiState').textContent=e.message;}};$('aiDisconnect').onclick=()=>{ai.configure('','','offline');$('aiCode').value='';$('aiModel').value='offline';};$('askAI').onclick=async()=>{if(window.TeacherVoice?.active()){ $('aiState').textContent='请先结束语音教学再进行文字提问。';return;}const q=$('note').value.trim();if(!q)return;$('askAI').disabled=true;try{const r=await run({type:'question',text:q});$('aiAnswer').textContent=r.text;}finally{$('askAI').disabled=false;}};
+// Model and server URL are convenient non-secret preferences. Access code stays in RAM.
+function preferenceStatus(message){$('aiPreference').textContent=message;}
+try{
+  const preference=window.AITeacher.loadPreference(localStorage);
+  if(preference){
+    $('aiUrl').value=preference.url;$('aiModel').value=preference.model;
+    preferenceStatus('已恢复上次服务地址和模型。输入私人访问码后，点击连接。云端尚未连接。');
+  }
+}catch(e){preferenceStatus('无法恢复上次配置，请手动填写；学习档案不受影响。');}
+$('aiConnect').onclick=()=>{
+  const url=$('aiUrl').value.trim(),model=$('aiModel').value;
+  try{
+    ai.configure(url,$('aiCode').value,model);
+    $('aiCode').value='';
+    if(model==='offline')return;
+    try{
+      const preference=window.AITeacher.savePreference(localStorage,url,model);
+      $('aiUrl').value=preference.url;
+      preferenceStatus('服务地址和模型已保存在本机。访问码未保存；下次仅需输入访问码。');
+    }catch(e){preferenceStatus('本次配置有效，但无法记住地址和模型；下次可能需要重新填写。');}
+  }catch(e){$('aiState').textContent=e.message;}
+};
+$('aiDisconnect').onclick=()=>{
+  ai.configure('','','offline');$('aiCode').value='';
+  preferenceStatus('已断开云端教师。保留已记住的配置，重新连接需要访问码。');
+};
+$('aiForget').onclick=()=>{
+  ai.configure('','','offline');$('aiCode').value='';$('aiUrl').value='';$('aiModel').value='offline';
+  try{window.AITeacher.clearPreference(localStorage);preferenceStatus('已清除记住的服务地址和模型，学习档案未改变。');}
+  catch(e){preferenceStatus('无法清除之前保存的配置，请检查浏览器存储权限。');}
+};
+$('askAI').onclick=async()=>{if(window.TeacherVoice?.active()){ $('aiState').textContent='请先结束语音教学再进行文字提问。';return;}const q=$('note').value.trim();if(!q)return;$('askAI').disabled=true;try{const r=await run({type:'question',text:q});$('aiAnswer').textContent=r.text;}finally{$('askAI').disabled=false;}};
 refresh();if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(e=>{$('notice').textContent='离线缓存更新失败：'+e.message});

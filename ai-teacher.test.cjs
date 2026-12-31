@@ -10,3 +10,37 @@ test('worker validates origin, code and model before paid compute',async()=>{con
 test('reported commands route locally',()=>{assert.equal(route('我说我们学习一下原因').type,'confirm-vowels');assert.equal(route('继续上次的课程吧').type,'resume');assert.equal(route('我们学习一下原因是什么').type,'question');assert.equal(route('学习元音').target,'ipa-vowels');});
 test('speech removes formatting and assigns English language',()=>{const {cleanAnswer,speechParts}=require('./ai-teacher.js');assert.equal(cleanAnswer('**你好**'),'你好');const parts=speechParts('**单词 cat** /kæt/，意思是猫。');assert(parts.some(x=>x.lang==='en-US'&&x.text==='cat'));assert(!parts.some(x=>/[*]|kæt/.test(x.text)));});
 test('cancellation differs from timeout',async()=>{const c=createClient({fetcher:async(u,o)=>new Promise((resolve,reject)=>o.signal.addEventListener('abort',()=>reject(Error('abort'))))});c.configure(url,code,'qwen');const pending=c.ask('A');c.cancel();await assert.rejects(pending,/已取消/);});
+
+test('non-secret preference round trip restores only validated address and model',()=>{
+  const {savePreference,loadPreference,clearPreference,PREFERENCES_KEY}=require('./ai-teacher.js');
+  const map=new Map([['english-teacher-learning-v1','untouched']]);
+  const storage={getItem:k=>map.get(k)||null,setItem:(k,v)=>map.set(k,v),removeItem:k=>map.delete(k)};
+  let pref=savePreference(storage,url,'qwen');
+  assert.deepEqual(pref,{url,model:'qwen'});
+  assert.deepEqual(loadPreference(storage),pref);
+  assert.deepEqual(JSON.parse(map.get(PREFERENCES_KEY)),{version:1,url,model:'qwen'});
+  assert(!map.get(PREFERENCES_KEY).includes(code));
+  clearPreference(storage);
+  assert.equal(loadPreference(storage),null);
+  assert.equal(map.get('english-teacher-learning-v1'),'untouched');
+});
+test('saved preference never starts AI or authorizes a request',async()=>{
+  const {savePreference,loadPreference}=require('./ai-teacher.js');
+  let raw=null,calls=0;
+  const storage={getItem:()=>raw,setItem:(k,v)=>raw=v};
+  savePreference(storage,url,'gemma');
+  const pref=loadPreference(storage);
+  assert.equal(pref.model,'gemma');
+  const c=createClient({fetcher:async()=>{calls++;return new Response('{}')}});
+  assert.equal(c.mode(),'offline');await assert.rejects(c.ask('question'),/尚未连接/);
+  assert.equal(calls,0);
+});
+test('reject invalid saved config and reject URLs with path, credentials or nonstandard port',()=>{
+  const {loadPreference,validatePreference}=require('./ai-teacher.js');
+  for(const input of ['https://example.workers.dev/path','https://someone@example.workers.dev','https://example.workers.dev:444','http://example.workers.dev','https://example.org']){
+    assert.throws(()=>validatePreference(input,'qwen'));
+  }
+  assert.throws(()=>loadPreference({getItem:()=>'{bad json'}));
+  assert.throws(()=>loadPreference({getItem:()=>JSON.stringify({version:1,url:'https://example.org',model:'qwen'})}));
+  assert.throws(()=>loadPreference({getItem:()=>JSON.stringify({version:1,url,model:'paid'})}));
+});

@@ -8,3 +8,6 @@
 5. 后续付费模型必须另行配置服务器密钥、明确费用和额度限制；此版本不支持付费连接。
 
 官方文档：https://developers.cloudflare.com/workers-ai/platform/pricing/ ; https://developers.cloudflare.com/workers-ai/configuration/bindings/ ; https://developers.cloudflare.com/workers/configuration/secrets/ 。2026-12-21 查阅。Gemma/Qwen模型以平台实时可用性为准。
+
+## RC4 候选补充
+RC3 真机曾验证 Qwen 文字及部分语音问答，仍有偶发失败。RC4 不要求重新部署 Worker，不修改模型或费用策略。客户端仅记住服务地址和模型，保持访问码仅内存和手动连接；设置成功不等于云端可用。没有自动重发或付费服务。

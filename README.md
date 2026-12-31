@@ -1,4 +1,12 @@
-# 我的私人英语老师 V0.3
+# 我的私人英语老师
+
+## 当前候选版 V0.4 RC4（未发布）
+
+生产主分支 main 的基线为 V0.4 RC3；原 GitHub Pages 地址和手机图标保持不变。此候选分支改善连续语音恢复，并在浏览器记住模型与服务器地址；私人访问码仍仅保留在页面内存。不会自动连接云端或新增费用，也不改动学习档案、账号密钥或原有知识点 ID。
+
+测试：`node --test *.test.cjs`，以及安装 Playwright/Chromium 后运行 `CHROMIUM_PATH=/path/to/chromium python browser-test.py`。实际 iPhone 麦克风、耳机、锁屏、云端模型及 PWA 缓存升级还需要验收。详见 TEST-REPORT.md 与 DEVELOPMENT-HANDOFF.md。
+
+## V0.3 历史基础版本
 
 个人零基础成人美式英语学习项目。此版只完成教学基础与学习档案，不是完整AI教师。
 

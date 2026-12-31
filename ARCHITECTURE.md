@@ -26,3 +26,9 @@
 index.html → curriculum.js + ipa-data.js + state.js → teacher-navigation.js + teacher-actions.js → app.js → voice-controller.js。模块/课程均通过统一操作层进入；IPA新增 stable ID `ipa-*`，旧ID保持不变。语音控制沿用已通过独立试验的前台浏览器识别、系统朗读与 wake lock/遮罩；正式集成需重新验收。智能教师适配器未实现，仅显示未连接状态。
 
 RC2：ai-teacher.js 为可替换客户端，通过 HTTPS 访问独立 teacher-worker.mjs（Cloudflare Workers AI）；服务端绑定 AI，Secret ACCESS_CODE，限定两种模型。当前仅开放问题交给AI，规则导航仍走统一操作层；AI回答无权直接修改档案。未部署时默认本地教材模式。配置只存在内存，不将密钥写入仓库或存储。
+
+## RC4 候选架构（2026-12-30（洛杉矶时间））
+- `ai-teacher.js` 中新增独立、版本化配置键 `english-teacher-ai-settings-v1`，仅保存经校验的 HTTPS workers.dev origin 与模型枚举；访问码不保存，学习状态键及格式完全不变。`app.js` 恢复表单，但不会自动配置 AI 客户端；断开连接保留偏好，“清除记住的配置并断开”明确移除该偏好。
+- `voice-controller.js` 按识别实例与会话 generation 隔离迟到回调；同一识别结果序号只保留一次。最终结果已到但结束事件缺失时，宽限 1.5 秒后中止采集并唯一提交。短暂网络/no-speech/aborted 有界恢复；启动超时只重试一次，前台权限错误明确停止。后台权限受限等待返回可见页面后尝试恢复，不代表真锁屏可用。
+- 朗读启动/完成分别设置看门狗；首次朗读失败保留文字并恢复聆听，连续失败明确结束；不自动重发云端请求。显式停止取消 AI、释放常亮、隔离迟到回答。
+- RC4 更新离线缓存版本标识，但未将缓存升级行为纳入真实 iPhone 实测。后端 Worker、API 提供商、音频引擎、学习数据均未修改。
